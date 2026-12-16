@@ -1,0 +1,3 @@
+import {readdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';
+async function files(dir){const entries=await readdir(dir,{withFileTypes:true});return (await Promise.all(entries.map(e=>e.isDirectory()?files(`${dir}/${e.name}`):`${dir}/${e.name}`))).flat();}
+const paths=(await files('dist')).filter(p=>!p.endsWith('/sw.js')).sort();const hash=createHash('sha256');for(const path of paths)hash.update(await readFile(path));const sw=(await readFile('public/sw.js','utf8')).replace("'form-check-dev'",`'form-check-${hash.digest('hex').slice(0,12)}'`).replace("['./','./index.html','./manifest.webmanifest']",JSON.stringify(['./',...paths.map(p=>'./'+p.slice(5))]));await writeFile('dist/sw.js',sw);

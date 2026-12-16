@@ -15,11 +15,16 @@ export function selectPerson(poses:Point[][],previous:Point|null):Point[]{
 export function persistent(values:boolean[],n=3){let run=0;return values.some(v=>{run=v?run+1:0;return run>=n;});}
 export function segment(frames:Frame[],signal:(number|null)[],tl:number){
  const valid=signal.filter((v):v is number=>v!==null),lo=percentile(valid,.05),hi=percentile(valid,.95);if(hi-lo<.15*tl)return [];
- const spans:{start:number;bottom:number;end:number}[]=[];let state='waiting',start=0,bottom=0;
- for(let i=0;i<signal.length;i++){const v=signal[i];if(v===null){state='waiting';continue;}const n=(v-lo)/(hi-lo);
+ const spans:{start:number;bottom:number;end:number;endEstimated?:boolean}[]=[];let state='waiting',start=0,bottom=0,lastValid=-1;
+ for(let i=0;i<signal.length;i++){const v=signal[i];if(v===null)continue;if(lastValid>=0&&frames[i].time-frames[lastValid].time> .3)state='waiting';lastValid=i;const n=(v-lo)/(hi-lo);
  if(state==='waiting'&&n<.3){start=i;bottom=i;state='near';}
  else if(state==='near'){if(n<.3&&v<=signal[start]!)start=i;if(n>.7){bottom=i;state='far';}}
  else if(state==='far'){if(v>signal[bottom]!)bottom=i;if(frames[i].time-frames[start].time>8){state='waiting';continue;}if(n<.3){const duration=frames[i].time-frames[start].time;if(duration>=.8&&duration<=8)spans.push({start,bottom,end:i});start=i;state='near';}}
- }return spans;
+ }
+ // A cropped final press may not reach the global top band. Preserve it only
+ // after a full bottom visit and a >=45% return, with normal duration/range.
+ if(state==='far'&&lastValid>bottom&&frames[frames.length-1].time-frames[lastValid].time<=.2){const end=lastValid,duration=frames[end].time-frames[start].time;
+ if(duration>=.8&&duration<=8&&signal[bottom]!-signal[end]!>=.45*(hi-lo)&&signal[bottom]!-signal[end]!>=.15*tl)spans.push({start,bottom,end,endEstimated:true});}
+ return spans;
 }
 export function repNames(ns:number[]){const chunks:string[]=[];for(let i=0;i<ns.length;i++){let end=i;while(ns[end+1]===ns[end]+1)end++;chunks.push(end>i?`${ns[i]}–${ns[end]}`:`${ns[i]}`);i=end;}return `rep${ns.length>1?'s':''} ${chunks.join(' and ')}`;}

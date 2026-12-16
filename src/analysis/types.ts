@@ -1,7 +1,7 @@
 export type Point = { x:number; y:number; z?:number; visibility:number };
 export type Frame = { time:number; landmarks:(Point|null)[] };
 export type Rule = { id:string; weight:number; cue:string };
-export type Metrics = { lowering:number; pressing:number; range:number; hipRise:number; drift:number; failures:number };
-export type Rep = { number:number; start:number; bottom:number; end:number; score:number; faults:string[]; metrics:Metrics };
+export type Metrics = { lowering:number; pressing:number; range:number; hipRise:number; drift:number; failures:number; footMotion:number; flareAngle:number; shakyRms:number };
+export type Rep = { number:number; start:number; bottom:number; end:number; score:number; faults:string[]; endEstimated?:boolean; metrics:Metrics };
 export type Analysis = { ok:boolean; reason?:string; reps:Rep[]; score:number; label:string; cues:{text:string; reps:number[]; rule:string}[]; fatigue:string; frames:Frame[]; side:string; facing:string; torsoLength:number };
-export type Exercise = { id:string; name:string; joints:number[][]; rules:Rule[]; signal:(p:(Point|null)[],side:number)=>number|null; evaluate:(frames:Frame[], spans:{start:number;bottom:number;end:number}[],side:number,tl:number)=>Rep[] };
+export type Exercise = { id:string; name:string; joints:number[][]; rules:Rule[]; signal:(p:(Point|null)[],side:number)=>number|null; evaluate:(frames:Frame[], spans:{start:number;bottom:number;end:number;endEstimated?:boolean}[],side:number,tl:number)=>Rep[] };

@@ -1,11 +1,11 @@
 # Form Check — M1
 
-Bench-only Vite + TypeScript PWA, created in this directory. No project code was copied. No deployment or git commit was made.
+Vite + TypeScript PWA for bench and shoulder press, created in this directory. No project code was copied. No deployment or git commit was made.
 
 ## Structure
 
 - `src/analysis/`: pure TypeScript landmark cleanup, gap filling, smoothing, side/facing selection, normalization, hysteresis segmentation, quality gate, scoring, cue grouping and fatigue comparison.
-- `src/exercises/bench.ts`: bench signal, thresholds, rule weights and measurements. New exercise configs implement `Exercise` in one file and plug into `analyze`; home buttons are intentionally disabled until those configs exist.
+- `src/exercises/bench.ts`: bench signal, thresholds, rule weights and measurements. New exercise configs implement `Exercise` in one file and plug into `analyze`; bench and shoulder press are enabled; other exercise buttons remain disabled until their configs exist.
 - `src/pipeline.ts`: local object-URL video decoding/seeking at 15 fps, 640px sampling, person selection, bundled MediaPipe VIDEO inference with GPU initialization and CPU fallback, progress and cancellation. Main-thread inference yields between frames for Safari compatibility.
 - `src/main.ts`, `src/style.css`: screens, local replay, interpolated skeleton, rep timeline/jumps, debug download and privacy/tips.
 - `public/`: lite model, matching npm-package WASM, manifest, generated PNG icons and handwritten service worker. Build generates a content-versioned cache list for all emitted assets. Relative base and URLs support subpath hosting. Model originally downloaded from the PRD's Google MediaPipe URL; MediaPipe runtime is supplied by `@mediapipe/tasks-vision`.
@@ -70,3 +70,49 @@ Final real-browser results (analysis wall time includes model initialization; lo
 | `bench-x3.mp4` | 5 reps; score 57; feet/flare/shaky on 1–5, hips on 2–4 | 159.028 s | 6 reps, including 1 explicitly estimated terminal press; quality passes; score 100; no cues | 141.239 s |
 
 Both final runs had zero console errors and zero external requests. The loop's fatigue text reports faster pressing in the last two reps; jump cuts and the estimated ending make that comparison unreliable. This pass validates count targets and removes the four reported repeated cues on this demo, not general coaching accuracy across subjects or camera angles.
+
+## Shoulder press — 2026-12-17
+
+Added `shoulder` alongside default `bench`; select it on home or run:
+
+```sh
+npm run analyze -- /absolute/video.mp4 --exercise shoulder --dump /tmp/shoulder.json
+```
+
+One simultaneous two-arm mode covers seated/standing and dumbbell/barbell/machine pressing. Recommended camera: about 45° front-side, shoulder height seated or chest height standing, 2–3 m away; head, hands, elbows, hips and feet visible, steady phone, start a few seconds early. Front component reveals wrist-height asymmetry and lateral elbow drift; side component reveals dynamic torso lean and projected fore/aft elbow drift. Shoulder-width/torso-length ratio estimates view: >=0.32 front component, <=0.60 side component. Front rules additionally require both arms in >=70% of cleaned frames. Unavailable rules are skipped and explained in results (including quality failures).
+
+The signal averages visible wrist-minus-shoulder y coordinates, exported in torso-length units. Bottom-start clips invert the signal into the shared bench hysteresis segmenter, then label pressing/lowering correctly; top-start clips preserve the initial lowering/pressing cycle. Shared 5th–95th percentiles, 0.3/0.7 bands, >=0.15 TL excursion, 0.8–8 s cycles, short-gap tolerance and explicitly estimated cropped ending remain intact. To prevent setup hands in the lap from defining the bottom band, shoulder segmentation excludes signal >0.35 TL and acquires three overhead samples (<−0.50 TL), retaining a two-second lead-in. Angle availability on successful sets uses the tracked rep interval. Top-start cycles use the lowering then pressing convention so the supplied demo retains both reps. Phase times are hysteresis-based estimates, not exact biomechanical turning points. Minimum two reps; visible-side shoulder/elbow/wrist/hip missing in >30% of raw frames fails quality. A hidden far arm permits visible-arm analysis and disables symmetry/flare rather than rejecting pure-side footage. This is the deliberate exception to requiring both arms, to support the requested side-angle fallback.
+
+Eight rules and starting values (also documented in `src/exercises/shoulder.ts`):
+
+| Rule | Threshold | Weight |
+| --- | --- | --- |
+| Lockout | top wrist less than 0.65 TL overhead **and** elbow angle <150° | 15 |
+| Bottom depth | wrist >0.40 TL above shoulder **and** elbow >0.15 TL above shoulder at bottom | 20 |
+| Symmetry | wrist height difference >0.30 TL | 15 |
+| Sideways flare | bottom elbow lateral offset >0.70 TL, front component only | 10 |
+| Forward/back elbow drift | bottom projected elbow offset >0.60 TL, side component only | 10 |
+| Lean | torso tilt >20° and increases >12° above rep baseline | 20 |
+| Lowering tempo | lowering <0.65 s with at least three tracked phase frames | 15 |
+| Wrist path | horizontal wrist/shoulder offset changes >0.45 TL from rep median | 10 |
+
+Geometric rules require three consecutive faulty samples and a 75th-percentile check. Top/bottom bands use the outer 25% of robust per-rep range; lean baseline uses the 15th percentile. Score and cue grouping match bench: subtract weights, clamp to 0–100; Good >=85, Needs work >=65, otherwise Fix this. Six-plus reps compare first/last thirds: phase speeds (20%), range (10%), overhead height (0.12 TL), lean (10° when measurable), fault count. Alternating wrist-height differences of both signs >0.45 TL in >12% of paired frames trigger an unsupported-alternating warning, even if averaged motion is flat.
+
+Replay, skeleton, cue/rep jumps and coloured timeline are shared. Rep lists now show lowering and pressing seconds (one decimal) for both exercises. Debug includes exercise id, normalized signal, phase times and per-rep shoulder metrics. Model, WASM and all emitted app assets remain relative and precached; subpath/offline smoke includes the shoulder picker.
+
+Limits: shoulder-width view detection is a rough projection heuristic affected by body shape, camera roll and tracking. 2D horizontal displacement cannot separate sideways and forward movement in a mixed view; elbow drift/path cues are conservative proxies. Torso tilt is a lean proxy, not a direct measure of lumbar arch. Neck/shrug scoring was omitted because it is not robust here. Far-arm occlusion disables symmetry; alternating/single-arm, talking, camera cuts and setup footage are outside clean-set assumptions. No edit detector or equipment tracking. No clips are uploaded or retained by the app. Browser headless dumps in `/tmp` are explicitly requested local validation artifacts.
+
+Validation results (local Chromium/software GPU; wall times include initialization, not a device benchmark):
+
+| Clip | Expected / inspected | Final reps | Score / cues | Inference wall time |
+| --- | --- | --- | --- | --- |
+| shoulder `demo.mp4` | 2, starts overhead | 2 | 100; none | 46.975 s |
+| shoulder `gym.mp4` | ~3–4 supplied estimate; contact sheet shows ~3 presses after setup/cuts | 2 | 100; none; lean/forward-back drift unavailable from angle | 161.003 s |
+| shoulder `home.mp4` | supplied as unsupported alternating demo; no count target | 3 | 100; none; two-arm-only notice and lean angle limitation | 204.056 s |
+| `bench-demo.mp4` | 2 | 2 (cropped final press retained) | 100; none | 46.536 s |
+
+All four browser inference runs had zero console errors and zero external requests. Shoulder final counts/scores above were reevaluated with final pure TypeScript analysis on those exact saved raw browser landmarks after the setup-filter/angle fixes; no second inference pass was needed. Initial gym/home runs found zero reps because setup/lap positions dominated percentile normalization. Demo stayed at 2 throughout. Dumps are `/tmp/shoulder-{demo,gym,home}.json` (initial inference), `/tmp/shoulder-{demo,gym,home}-final.json` (final analysis on identical raw input) and `/tmp/bench-final.json`.
+
+Contact sheets inspected via ffmpeg: gym every 2 s, demo every 0.5 s, home every 1 s from 27 s plus whole-clip every 3 s. Gym contains camera cuts and setup until roughly 14–15 s in this supplied file, with overhead positions near 17, 23 and 28 s. The first press has a ~1 s gap in wrist/shoulder signal at 16.1–16.9 s plus earlier gaps; the shared gap policy deliberately excludes that cycle. Two clean later cycles are within one rep of the observed ~3. No gap was bridged to manufacture a rep. The small cleaned gym signal fixture locks in setup filtering and this conservative count. Home’s sampled late frames show both wrists moving together, and neither raw wrist-height difference exceeds 0.45 TL for sustained opposite signs; the alternation detector therefore does not label this particular file as alternating. It remains outside clean-set validation, and every shoulder result explains that alternating/single-arm presses are unsupported; synthetic alternating sequences exercise the explicit detector and flat-signal gate.
+
+Final checks: `npm run build`, all **20** unit tests, `git diff --check`, and `node scripts/smoke.mjs` pass. Smoke verifies both pickers, shoulder angle text, About, relative `/gym-form-tracker/` hosting, offline reload, 13 cached assets including model and both WASM binaries, and no page errors. Existing bench code/thresholds are unchanged; dumped-demo and gap regression tests still pass. No commit, push or deployment.
